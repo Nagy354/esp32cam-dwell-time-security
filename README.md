@@ -1,5 +1,7 @@
 # ESP32-CAM Dwell-Time Warehouse Security
 
+*Built October 2025 – July 2026 as my final project · published December 2026*
+
 Final project (Proyek Akhir), D4 Teknologi Rekayasa Komputer, Sekolah Vokasi IPB University, 2026.
 **Implementasi Logika Dwell Time pada ESP32-CAM untuk Reduksi Alarm Palsu pada Sistem Keamanan Gudang Berbasis Edge-Cloud**
 Author: Elegan Basyaton Fiihudan · Supervisor: Lathifunnisa Fathonah, S.ST., M.T.
