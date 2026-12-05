@@ -42,7 +42,10 @@ retried every 30 s; WiFi also reconnects every 30 s.
 
 | Metric | Result |
 |---|---|
-| Normal walk-through, alarms withheld | **100%** (0 false alarms in 40 pass-through trials) |
+| Non-loitering trials, alarms withheld | **100%**: 0 false alarms in 50 trials (40 walk-through, 5 animal, 5 non-human object); the PIR triggered 71 times, none became an alarm |
+| Loitering detected, one person (> 12 s) | 17 / 40 overall: morning 10/10, afternoon 6/10, midday 1/10, night 0/10 |
+| Loitering detected, two people together | 5 / 5 |
+| Overall, all scenarios | 72 / 95 trials correct (75.8%) |
 | YOLOv8n accuracy, morning / afternoon / midday | 91.6% / 100% / 100% |
 | YOLOv8n true-negative rate (no person) | 100% (21 photos) |
 | YOLOv8n inference time (CPU) | ~295 ms average |
