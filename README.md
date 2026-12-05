@@ -34,8 +34,11 @@ PIR + ESP32-CAM ──(12 s dwell)──> Supabase Storage + pending_images
                        Next.js dashboard
 ```
 
-If WiFi drops, photos are saved to the microSD card and re-uploaded
-automatically when the connection returns.
+On boot the PIR gets a 60 s warm-up (per the HC-SR501 datasheet) before the
+system arms. Photos (VGA) are uploaded with a manual chunked HTTPS POST in 2 KB
+pieces, because the stock HTTPClient was unstable for image payloads on the
+ESP32's limited memory. If WiFi drops, photos are saved to the microSD card and
+retried every 30 s; WiFi also reconnects every 30 s.
 
 ## Results (controlled testing, 4 time-of-day sessions)
 

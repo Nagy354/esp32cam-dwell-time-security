@@ -200,10 +200,27 @@ String generateFilename() {
 }
 
 // ===========================================
-// UPLOAD KE SUPABASE — DENGAN RETRY 3x
+// UPLOAD KE SUPABASE — MANUAL CHUNKED POST, RETRY 3x
 // ===========================================
+// HTTPClient bawaan tidak stabil untuk payload gambar besar (>14 KB) pada
+// memori ESP32, sehingga request HTTP ditulis manual lewat WiFiClientSecure
+// dan body gambar dikirim bertahap dalam potongan 2 KB.
+const size_t UPLOAD_CHUNK_SIZE = 2048;
+
+String supabaseHost() {
+  String host = String(SUPABASE_URL);
+  host.replace("https://", "");
+  host.replace("http://", "");
+  int slash = host.indexOf('/');
+  if (slash >= 0) host = host.substring(0, slash);
+  return host;
+}
+
 bool uploadToSupabase(uint8_t* imageData, size_t imageLen, String filename) {
   if (WiFi.status() != WL_CONNECTED || imageData == NULL || imageLen == 0) return false;
+
+  String host = supabaseHost();
+  String path = "/storage/v1/object/" + String(BUCKET_NAME) + "/" + filename;
 
   for (int attempt = 1; attempt <= 3; attempt++) {
     tLog("[UPLOAD] Percobaan ke-" + String(attempt) +
@@ -220,28 +237,49 @@ bool uploadToSupabase(uint8_t* imageData, size_t imageLen, String filename) {
     client.setInsecure();
     client.setTimeout(15); // detik
 
-    HTTPClient http;
-    String uploadUrl = String(SUPABASE_URL) + "/storage/v1/object/" +
-                       BUCKET_NAME + "/" + filename;
-
-    if (!http.begin(client, uploadUrl)) {
-      tLog("[UPLOAD] http.begin() gagal pada percobaan ke-" + String(attempt));
-      http.end();
+    if (!client.connect(host.c_str(), 443)) {
+      tLog("[UPLOAD] Koneksi TLS gagal pada percobaan ke-" + String(attempt));
       client.stop();
       delay(2000);
       continue;
     }
 
-    http.addHeader("Authorization", "Bearer " + String(SUPABASE_KEY));
-    http.addHeader("Content-Type", "image/jpeg");
-    http.addHeader("x-upsert", "true");
-    http.addHeader("Connection", "close");
-    http.setTimeout(20000);
+    // Header request ditulis manual
+    client.print("POST " + path + " HTTP/1.1\r\n");
+    client.print("Host: " + host + "\r\n");
+    client.print("Authorization: Bearer " + String(SUPABASE_KEY) + "\r\n");
+    client.print("apikey: " + String(SUPABASE_KEY) + "\r\n");
+    client.print("Content-Type: image/jpeg\r\n");
+    client.print("x-upsert: true\r\n");
+    client.print("Content-Length: " + String(imageLen) + "\r\n");
+    client.print("Connection: close\r\n\r\n");
 
-    int httpCode = http.POST(imageData, imageLen);
+    // Body gambar dikirim per potongan 2 KB
+    size_t sent = 0;
+    while (sent < imageLen) {
+      size_t n = imageLen - sent;
+      if (n > UPLOAD_CHUNK_SIZE) n = UPLOAD_CHUNK_SIZE;
+      size_t written = client.write(imageData + sent, n);
+      if (written == 0) break;
+      sent += written;
+    }
+
+    int httpCode = -1;
+    if (sent == imageLen) {
+      // Tunggu baris status, contoh: "HTTP/1.1 200 OK"
+      unsigned long waitStart = millis();
+      while (client.connected() && !client.available() && millis() - waitStart < 20000) {
+        delay(10);
+      }
+      String statusLine = client.readStringUntil('\n');
+      if (statusLine.startsWith("HTTP/") && statusLine.length() >= 12) {
+        httpCode = statusLine.substring(9, 12).toInt();
+      }
+    } else {
+      tLog("[UPLOAD] Terkirim " + String(sent) + "/" + String(imageLen) + " byte, koneksi putus");
+    }
+
     tLog("[UPLOAD] Code: " + String(httpCode));
-
-    http.end();
     client.stop();
     delay(200); // beri jeda setelah koneksi ditutup
 
@@ -426,9 +464,14 @@ void setup() {
     sendTelegramText(ipMessage);
   }
 
-  tLog("[SYSTEM] Memberikan waktu 10 detik untuk pemasangan...");
-  for (int i = 10; i > 0; i--) {
-    tLog("Sensor aktif dalam: " + String(i) + " detik");
+  // Warm-up 60 detik sesuai datasheet HC-SR501 agar elemen pyroelectric
+  // menyesuaikan diri dengan kondisi termal dan tidak memicu false trigger.
+  const int PIR_WARMUP_SECONDS = 60;
+  tLog("[SYSTEM] Warm-up sensor PIR selama " + String(PIR_WARMUP_SECONDS) + " detik...");
+  for (int i = PIR_WARMUP_SECONDS; i > 0; i--) {
+    if (i % 10 == 0 || i <= 5) {
+      tLog("Sensor aktif dalam: " + String(i) + " detik");
+    }
     delay(1000);
   }
 
@@ -501,19 +544,19 @@ void loop() {
     lastRetry = currentTime;
   }
 
-  // Reconnect WiFi jika putus
+  // Reconnect WiFi setiap 30 detik jika putus
   static unsigned long lastReconnect = 0;
   static bool isReconnecting = false;
 
   if (WiFi.status() != WL_CONNECTED) {
-    if (!isReconnecting && (currentTime - lastReconnect > 15000)) {
+    if (!isReconnecting && (currentTime - lastReconnect > 30000)) {
       tLog("[WIFI] Koneksi terputus. RSSI terakhir: " + String(WiFi.RSSI()) + " dBm. Reconnecting...");
       WiFi.disconnect(true);
       delay(500);
       WiFi.begin(ssid, password);
       isReconnecting = true;
       lastReconnect = currentTime;
-    } else if (isReconnecting && (currentTime - lastReconnect > 15000)) {
+    } else if (isReconnecting && (currentTime - lastReconnect > 30000)) {
       tLog("[WIFI] Gagal reconnect. Akan coba lagi...");
       isReconnecting = false;
     }
