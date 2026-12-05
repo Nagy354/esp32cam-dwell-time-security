@@ -8,6 +8,8 @@ A hybrid edge-cloud prototype that cuts false alarms from PIR motion sensors.
 A plain PIR alarm fires for anyone walking past. This system only alerts when
 someone **stays** in the area (loitering) **and** a camera confirms it is a person.
 
+![Telegram alert with the annotated, timestamped photo](docs/images/telegram-alert.jpg)
+
 ## How it works
 
 Three filter layers, each removing a different kind of false alarm:
@@ -21,18 +23,14 @@ Three filter layers, each removing a different kind of false alarm:
    5 s, runs YOLOv8n on new photos, and only sends a Telegram alert when a
    `person` is detected with confidence > 0.5. Rejected photos are kept for audit.
 
-```
-PIR + ESP32-CAM ──(12 s dwell)──> Supabase Storage + pending_images
-                                          │  (polled every 5 s)
-                                          ▼
-                              processor.py + YOLOv8n (DigitalOcean)
-                               │person               │no person
-                               ▼                     ▼
-                   keamanan_logs + Telegram   rejected_detections
-                               │
-                               ▼
-                       Next.js dashboard
-```
+![System architecture](docs/images/architecture.jpg)
+
+<details>
+<summary>Dwell-time logic in the firmware (flowchart)</summary>
+
+![Dwell-time flowchart](docs/images/dwell-time-flowchart.jpg)
+
+</details>
 
 On boot the PIR gets a 60 s warm-up (per the HC-SR501 datasheet) before the
 system arms. Photos (VGA) are uploaded with a manual chunked HTTPS POST in 2 KB
@@ -72,6 +70,10 @@ microSD · 1000 µF capacitor on the supply · 10 kΩ resistor for SD stability 
 
 PIR settings: sensitivity calibrated to ~2.75 m, time delay at minimum, jumper on **H** (repeatable trigger).
 
+![Prototype: inside and assembled](docs/images/prototype.jpg)
+
+![Case designed in Fusion 360](docs/images/case-design-fusion360.jpg)
+
 ## Setup
 
 1. **Supabase:** create a project, run `supabase/schema.sql`, and create a public bucket `captured_images`.
@@ -96,5 +98,11 @@ PIR settings: sensitivity calibrated to ~2.75 m, time delay at minimum, jumper o
 The web dashboard was built as the **keamanan** module of a shared Synergy IoT
 platform maintained by [M Zufar Natsir](https://github.com/zufar1228):
 
+![Security dashboard](docs/images/dashboard.jpg)
+
 - Frontend (Next.js): [`synergy-frontend/features/keamanan`](https://github.com/zufar1228/synergy-frontend/tree/main/features/keamanan)
 - Backend: [`synergy-backend/src/features/keamanan`](https://github.com/zufar1228/synergy-backend/tree/main/src/features/keamanan)
+
+---
+
+Figures are taken from the final project report (IPB University, 2026).
