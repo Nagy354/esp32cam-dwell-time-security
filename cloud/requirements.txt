@@ -1,0 +1,5 @@
+ultralytics>=8.0
+supabase>=2.0
+requests
+pillow
+python-dotenv

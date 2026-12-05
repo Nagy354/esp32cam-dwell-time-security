@@ -1,0 +1,9 @@
+# Secrets - never commit
+secrets.h
+.env
+
+# Python / models
+__pycache__/
+*.pyc
+.venv/
+*.pt
